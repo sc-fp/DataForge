@@ -3,7 +3,7 @@ import numpy as np
 import os
 
 def get_csv():
-    file_path = os.path.join("rasexamples", "unaltered.CSV")
+    file_path = os.path.join("RasAero-raw", "unaltered.CSV")
     df = pd.read_csv(file_path)
     return df
 
