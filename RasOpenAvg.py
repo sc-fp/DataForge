@@ -22,19 +22,8 @@ def normalize_text(text):
     )
 
 
-def clean_column_name(column_name):
-    return (
-        str(column_name)
-        .replace("\ufeff", "")
-        .replace("\u200b", "")
-        .replace("\u00a0", " ")
-        .replace("​", "")
-        .strip()
-    )
-
-
 def clean_all_column_names(df):
-    df.columns = [clean_column_name(column) for column in df.columns]
+    df.columns = [normalize_text(column) for column in df.columns]
     return df
 
 
@@ -94,7 +83,7 @@ def read_openrocket_raw(file_path):
             if line.startswith("# Time"):
                 header_line = line.lstrip("#").strip()
                 header = next(csv.reader([header_line]))
-                header = [clean_column_name(column) for column in header]
+                header = [normalize_text(column) for column in header]
 
             elif line.startswith("# Event"):
                 match = re.search(r"# Event (.+?) occurred at t=([0-9.]+)", line)
