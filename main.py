@@ -9,6 +9,7 @@ def main():
 
     openrocket_raw_file = os.path.join(
         "Ressources",
+        "OpenRocket-raw",
         "AstraeusI_OR_MAX_(1s-28ft) (UNALTERED OPENROCKET).csv"
     )
 
