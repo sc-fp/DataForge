@@ -1,9 +1,8 @@
 import csv
 import os
 import re
-
 import pandas as pd
-
+from file_utils import find_csv
 
 FT_TO_M = 0.3048
 FTS_TO_MS = 0.3048
@@ -364,9 +363,17 @@ def sort_events(averaged_table):
 
 def create_average_csv(
     rasaero_file="processed_flight_data.csv",
-    openrocket_file=os.path.join("OpenRocket-raw", "unaltered.csv"),
+    openrocket_file=None,
     output_file="averaged_output.csv",
 ):
+    if openrocket_file is None:
+        openrocket_file = find_csv("Ressources/OpenRocket-raw")
+
+    print("Reading processed RasAero file...")
+    rasaero_df = read_rasaero_processed(rasaero_file)
+
+    print("Reading raw OpenRocket file...")
+    openrocket_df, openrocket_events = read_openrocket_raw(openrocket_file)
     print("Reading processed RasAero file...")
     rasaero_df = read_rasaero_processed(rasaero_file)
 
