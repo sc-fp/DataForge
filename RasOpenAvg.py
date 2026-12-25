@@ -2,11 +2,16 @@ import csv
 import os
 import re
 import pandas as pd
-from file_utils import find_csv
+from file_utils import find_csv, find_csv_in_folders
 
 FT_TO_M = 0.3048
 FTS_TO_MS = 0.3048
 FTS2_TO_MS2 = 0.3048
+
+DEFAULT_OPENROCKET_FOLDERS = [
+    os.path.join("Resources", "OpenRocket-raw"),
+    "OpenRocket-raw",
+]
 
 
 def normalize_text(text):
@@ -361,19 +366,68 @@ def sort_events(averaged_table):
     return averaged_table
 
 
+def process_openrocket_csv(
+    openrocket_file=None,
+    output_file="processed_openrocket_data.csv",
+    events_output_file="openrocket_events.csv",
+):
+    if openrocket_file is None:
+        openrocket_file = find_csv_in_folders(DEFAULT_OPENROCKET_FOLDERS)
+
+    print(f"Loaded OpenRocket file: {openrocket_file}")
+    openrocket_df, openrocket_events = read_openrocket_raw(openrocket_file)
+    columns = get_openrocket_columns(openrocket_df)
+
+    processed_df = openrocket_df.copy()
+    processed_df["Dynamic pressure (Pa)"] = (
+        0.5
+        * processed_df[columns["density"]]
+        * 1000
+        * processed_df[columns["velocity"]] ** 2
+    )
+
+    events_series = pd.Series("", index=processed_df.index, dtype="object")
+    event_mapping = {
+        "IGNITION": "ignition",
+        "LAUNCHROD": "off rail",
+        "BURNOUT": "burnout",
+        "APOGEE": "apogee",
+        "GROUND_HIT": "landing",
+    }
+
+    for openrocket_event, final_event_name in event_mapping.items():
+        if openrocket_event in openrocket_events:
+            event_time = openrocket_events[openrocket_event]
+            idx = (processed_df[columns["time"]] - event_time).abs().idxmin()
+            events_series.loc[idx] = final_event_name
+
+    max_accel_idx = processed_df[columns["accel"]].idxmax()
+    events_series.loc[max_accel_idx] = "max accel"
+
+    max_q_idx = processed_df["Dynamic pressure (Pa)"].idxmax()
+    events_series.loc[max_q_idx] = "max q"
+
+    processed_df.insert(0, "Flight event", events_series)
+    processed_df.to_csv(output_file, index=False)
+    print(f"Saved processed OpenRocket time-series to: {output_file}")
+
+    event_table = build_openrocket_event_table(openrocket_df, openrocket_events)
+    event_table = sort_events(event_table).round(2)
+    event_table.to_csv(events_output_file, index=False)
+    print(f"Saved OpenRocket flight events summary to: {events_output_file}")
+    print(event_table)
+
+    return processed_df, event_table
+
+
 def create_average_csv(
     rasaero_file="processed_flight_data.csv",
     openrocket_file=None,
     output_file="averaged_output.csv",
 ):
     if openrocket_file is None:
-        openrocket_file = find_csv("Ressources/OpenRocket-raw")
+        openrocket_file = find_csv_in_folders(DEFAULT_OPENROCKET_FOLDERS)
 
-    print("Reading processed RasAero file...")
-    rasaero_df = read_rasaero_processed(rasaero_file)
-
-    print("Reading raw OpenRocket file...")
-    openrocket_df, openrocket_events = read_openrocket_raw(openrocket_file)
     print("Reading processed RasAero file...")
     rasaero_df = read_rasaero_processed(rasaero_file)
 

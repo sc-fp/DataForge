@@ -1,11 +1,24 @@
-import pandas as pd
-import numpy as np
 import os
+import numpy as np
+import pandas as pd
 
-def get_csv():
-    file_path = os.path.join("RasAero-raw", "unaltered.CSV")
+from file_utils import find_csv_in_folders
+
+DEFAULT_RASAERO_FOLDERS = [
+    os.path.join("Resources", "RasAero-raw"),
+    "RasAero-raw",
+]
+
+
+def get_csv(file_path=None):
+    if file_path is None:
+        file_path = find_csv_in_folders(DEFAULT_RASAERO_FOLDERS)
+
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"RasAero file not found: {file_path}")
+
     df = pd.read_csv(file_path)
-    return df
+    return df, file_path
 
 #nasa atmosphere
 def nasa_atmosphere(h):
@@ -53,13 +66,15 @@ def build_flight_events(df):
         maxq_idx = q.idxmax()
         events.loc[maxq_idx] = "Max Q"
 
-    aoa = df["Angle of Attack (deg)"]
+    if "Angle of Attack (deg)" in df.columns:
+        aoa = df["Angle of Attack (deg)"]
 
-    offrail_candidates = df[(aoa.shift(1) == 0) & (aoa != 0)]
+        offrail_candidates = df[(aoa.shift(1) == 0) & (aoa != 0)]
 
-    if not offrail_candidates.empty:
-        offrail_idx = offrail_candidates.index.min() - 1
-        events.loc[offrail_idx] = "off rail"
+        if not offrail_candidates.empty:
+            offrail_idx = offrail_candidates.index.min() - 1
+            if offrail_idx in df.index:
+                events.loc[offrail_idx] = "off rail"
 
     if "Thrust (lb)" in df.columns:
         thrust = df["Thrust (lb)"]
@@ -89,8 +104,9 @@ def build_flight_events(df):
 
     return events
 
-def process_csv():
-    df = get_csv()
+def process_csv(input_file=None, output_file="processed_flight_data.csv"):
+    df, resolved_input = get_csv(input_file)
+    print(f"Loaded RasAero file: {resolved_input}")
 
     # altitude conversion
     if "Altitude (ft)" not in df.columns:
@@ -105,12 +121,20 @@ def process_csv():
     df["P NASA"] = p
     df["rho NASA"] = rho
 
+    if "Velocity (ft/sec)" in df.columns:
+        velocity_ms = df["Velocity (ft/sec)"].astype(float) * 0.3048
+        df["Velocity (m/s)"] = velocity_ms
+        df["Dynamic pressure (Pa)"] = 0.5 * rho * (velocity_ms ** 2)
+
     # Flight event column (LEFT side)
-    df.insert(0, "Flight event", build_flight_events(df))
+    if "Flight event" in df.columns:
+        df["Flight event"] = build_flight_events(df)
+    else:
+        df.insert(0, "Flight event", build_flight_events(df))
 
     # save
-    out_path = "processed_flight_data.csv"
-    df.to_csv(out_path, index=False)
+    df.to_csv(output_file, index=False)
+    print(f"Saved processed RasAero data to: {output_file}")
 
     return df
 
